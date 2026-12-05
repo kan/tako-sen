@@ -68,6 +68,7 @@ kan-game.app の ID 基盤（kan/game の `wrangler dev`）と、画面と API�
   - Web Push の鍵（`VAPID_PRIVATE_KEY`、必要なら `VAPID_PUBLIC_KEY`）は、環境変数か、無ければ `.dev.vars` などのファイルから `scripts/dev.mjs` が読んで渡します。`wrangler.jsonc` が `secrets` を宣言しているので、`vite` はファイルの `VAPID_PRIVATE_KEY` を自分では読みません。ファイルから読んだ名前は衝突として扱いません。両方にあるときは環境変数を使います（`VAPID_PUBLIC_KEY` は `vite` もファイルから読むので、両方にあると止まります）
   - 起動時に出る `Missing required secrets: ALLOWED_ORIGINS, DAILY_SEED_SECRET` の警告は無害です。vite-plugin が `cloudflare({ config })` の上書きより前に `secrets.required` を調べるためで、値は Worker へ届いています
 - **dev registry の場所をそろえます。** `wrangler dev` と `@cloudflare/vite-plugin` は既定の場所が違い、そのままでは API の `ID` が `Worker "kan-game-local" not found` になります。`scripts/dev.mjs` は `CLOUDFLARE_DEV_REGISTRY_PATH` を `~/.config/.wrangler/registry` にして、2 つのプロセスへ渡します（kan/game の docs/GAME_GUIDE.md「ローカルの開発」）
+- シェルの `CLOUDFLARE_ENV` は、2 つのプロセスのどちらにも渡しません。残っていると kan/game が dev の設定で起動し、`ID` が `kan-game-local` を見つけられなくなるためです。手元の開発は、いつも最上位（ローカル）の設定で動きます
 - 終了は `Ctrl+C` です。2 つとも止まり、roji のルートも取り消されます。どちらかが落ちた場合も、もう一方を止めて終了します。
 - 初回と、マイグレーションを足した後は、起動の前に `npx wrangler d1 migrations apply tako-local --local` を実行してください。`dist` は要りません。
 - cron（`wrangler.jsonc` の `triggers`）は自動では動きません。`curl "<画面の URL>/cdn-cgi/handler/scheduled?cron=0+14+*+*+*"` のように式を付けて起動します。

@@ -16,7 +16,7 @@ import { createServer } from "node:net";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseEnv } from "node:util";
+import { parse } from "dotenv";
 
 /** `count` distinct free ports: all are held until every one is chosen. */
 async function freePorts(count) {
@@ -39,13 +39,14 @@ async function freePorts(count) {
 }
 
 /**
- * The variables of a .dev.vars file; none if there is no file. Parsed as
- * dotenv does, as wrangler does (comments, `export`, the last of a repeated
- * name), so a value read here is the one the Worker would get.
+ * The variables of a .dev.vars file; none if there is no file. Parsed by
+ * dotenv, the parser wrangler uses too (comments, `export`, `KEY: value`, the
+ * last of a repeated name; node:util's parseEnv misses `KEY: value`). Their
+ * versions may differ, but these rules have held across dotenv 16.
  */
 function devVars(file) {
   return existsSync(file)
-    ? new Map(Object.entries(parseEnv(readFileSync(file, "utf8"))))
+    ? new Map(Object.entries(parse(readFileSync(file, "utf8"))))
     : new Map();
 }
 
@@ -81,8 +82,12 @@ const shell = process.platform === "win32";
 // one kan/game docs/GAME_GUIDE.md「ローカルの開発」 settles on (wrangler's
 // default on Linux; elsewhere wrangler's default differs, but both processes
 // get this value anyway).
+// CLOUDFLARE_ENV left in the shell would pick an env of both wrangler.jsonc
+// files: kan/game would start as kan-game-dev, and `ID` would not find
+// kan-game-local (kan/vegtab#135). Neither process gets it.
+const { CLOUDFLARE_ENV: _, ...parentEnv } = process.env;
 const registryEnv = {
-  ...process.env,
+  ...parentEnv,
   CLOUDFLARE_DEV_REGISTRY_PATH: join(
     homedir(),
     ".config",
@@ -108,8 +113,15 @@ const ownFiles = (
 const ownVars = new Map(ownFiles.flatMap(({ vars }) => [...vars]));
 // The daily-v3 boards need a seed secret. A local one is fine to be known; a
 // value in this repository's .dev.vars wins.
-if (!ownVars.get("DAILY_SEED_SECRET"))
+if (!ownVars.has("DAILY_SEED_SECRET"))
   apiVars.DAILY_SEED_SECRET = "local-daily-seed";
+else if (!ownVars.get("DAILY_SEED_SECRET")) {
+  // vite would give the Worker the empty value, and every daily board fails.
+  console.error(
+    "DAILY_SEED_SECRET is empty in the file vite reads: set a value, or remove the line for a local one.",
+  );
+  process.exit(1);
+}
 // Web Push stays off locally unless the private key of wrangler.jsonc's local
 // VAPID_PUBLIC_KEY, or a pair of one's own (scripts/generate-vapid-keys.ts),
 // is given in the environment (which wins) or in those files. vite takes from
