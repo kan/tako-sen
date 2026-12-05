@@ -124,11 +124,10 @@ else if (!ownVars.get("DAILY_SEED_SECRET")) {
 }
 // Web Push stays off locally unless the private key of wrangler.jsonc's local
 // VAPID_PUBLIC_KEY, or a pair of one's own (scripts/generate-vapid-keys.ts),
-// is given in the environment (which wins) or in those files. vite takes from
-// the files only the names wrangler.jsonc declares (its vars and
-// secrets.required), which VAPID_PRIVATE_KEY is not, so it goes through
-// TAKO_DEV_VARS like the rest.
-const notReadByVite = new Set(["VAPID_PRIVATE_KEY"]);
+// is given in the environment or in those files. vite takes from the files
+// the names wrangler.jsonc declares and those cloudflare({ config }) adds to
+// the vars, so once passed here VAPID_PRIVATE_KEY is read from the files too:
+// in both places, the files would win, so that is a clash like the others.
 const fromFiles = new Set();
 for (const name of ["VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY"])
   if (process.env[name]) apiVars[name] = process.env[name];
@@ -143,9 +142,7 @@ for (const name of ["VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY"])
 // taken from the files themselves is the same either way.
 const clashes = ownFiles.flatMap(({ name, vars }) =>
   Object.keys(apiVars)
-    .filter(
-      (key) => vars.has(key) && !fromFiles.has(key) && !notReadByVite.has(key),
-    )
+    .filter((key) => vars.has(key) && !fromFiles.has(key))
     .map((key) => `${key} (${name})`),
 );
 if (clashes.length > 0) {
