@@ -35,7 +35,8 @@
     "ID_ISSUER": "localhost",
     "ID_PUBLIC_KEYS": "[]",
     // Web Push (scripts/generate-vapid-keys.ts), one key pair per environment.
-    // Locally push stays off until VAPID_PRIVATE_KEY is in .dev.vars.
+    // Locally push stays off until VAPID_PRIVATE_KEY is in .dev.vars or the
+    // environment, which scripts/dev.mjs passes to the Worker.
     "VAPID_PUBLIC_KEY": "BBchosiFIPF4nqIPVsI3dZH4B_N_Nf6-vs9oYCTk81C-ze5VRWR9ZxhUIkcEbn4yQMGb2g8Y3ExXZKgfNYeutwQ",
     "VAPID_SUBJECT": "https://kan-game.app",
   },

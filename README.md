@@ -148,7 +148,7 @@ await sharp({ create: { width: 512, height: 512, channels: 4, background: "#fff7
 
 ホーム画面に追加すると、ブラウザの枠なしのアプリとして開けます（`vite.config.ts` の `VitePWA`）。Service Worker が画面のファイルを保存するので、オフラインでも起動できます。API の応答は保存しません。新しい版を出すと、開いている画面は自動で読み込み直されます。
 
-設定画面の「デイリーチャレンジの開始を通知する」をオンにすると、毎日 0:05 にデイリーの開始を Web Push で知らせます（kan/tako-sen#10）。iPhone と iPad では、ホーム画面に追加したアプリでだけ受け取れます。送信用の鍵は環境ごとに `scripts/generate-vapid-keys.ts` で作ります（`docs/DEPLOY_PROD.md`）。ローカルでは、環境変数 `VAPID_PUBLIC_KEY` と `VAPID_PRIVATE_KEY` を付けて `npm run dev:all` を起動すると通知の API が動きます。Service Worker はビルドした画面（API のポート）でだけ動き、`vite` の画面では動きません。
+設定画面の「デイリーチャレンジの開始を通知する」をオンにすると、毎日 0:05 にデイリーの開始を Web Push で知らせます（kan/tako-sen#10）。iPhone と iPad では、ホーム画面に追加したアプリでだけ受け取れます。送信用の鍵は環境ごとに `scripts/generate-vapid-keys.ts` で作ります（`docs/DEPLOY_PROD.md`）。ローカルでは、`VAPID_PRIVATE_KEY`（`wrangler.jsonc` の最上位の `VAPID_PUBLIC_KEY` と組の秘密鍵。自分で作った組なら `VAPID_PUBLIC_KEY` も）を `.dev.vars` に書くか環境変数で付けて `npm run dev:all` を起動すると、通知の API が動きます。`scripts/dev.mjs` が Worker へ渡します。Service Worker は `vite` の開発サーバーでは動かないので、通知の受信はデプロイした環境で確かめます。
 
 ## 設計メモ
 

@@ -11,8 +11,9 @@ import {
 /**
  * The vars scripts/dev.mjs passes to the Worker under `vite`, as JSON in
  * TAKO_DEV_VARS (kan/game docs/GAME_GUIDE.md「ローカルの開発」): what
- * `wrangler dev --var` used to give. Unlike `--var`, they lose to .dev.vars,
- * so scripts/dev.mjs refuses to start when both name one.
+ * `wrangler dev --var` used to give. Unlike `--var`, they lose to .dev.vars
+ * (or .env), so scripts/dev.mjs refuses to start when both name one, unless
+ * the value came from that file or vite does not read the name from it.
  */
 function devVars(): Record<string, string> {
   return JSON.parse(process.env.TAKO_DEV_VARS ?? "{}");

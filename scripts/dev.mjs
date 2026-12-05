@@ -16,6 +16,7 @@ import { createServer } from "node:net";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseEnv } from "node:util";
 
 /** `count` distinct free ports: all are held until every one is chosen. */
 async function freePorts(count) {
@@ -37,17 +38,15 @@ async function freePorts(count) {
   return ports;
 }
 
-/** The variables of a .dev.vars file, unquoted; none if there is no file. */
+/**
+ * The variables of a .dev.vars file; none if there is no file. Parsed as
+ * dotenv does, as wrangler does (comments, `export`, the last of a repeated
+ * name), so a value read here is the one the Worker would get.
+ */
 function devVars(file) {
-  const vars = new Map();
-  if (!existsSync(file)) return vars;
-  for (const line of readFileSync(file, "utf8").split(/\r?\n/)) {
-    const match = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)$/);
-    if (!match || vars.has(match[1])) continue;
-    const value = match[2].trim();
-    vars.set(match[1], /^(['"]).*\1$/.test(value) ? value.slice(1, -1) : value);
-  }
-  return vars;
+  return existsSync(file)
+    ? new Map(Object.entries(parseEnv(readFileSync(file, "utf8"))))
+    : new Map();
 }
 
 // kan/game beside this repository, unless KAN_GAME_DIR says otherwise.
@@ -100,27 +99,41 @@ const apiVars = {
   ALLOWED_ORIGINS: screenOrigins,
 };
 // What vite gives the Worker besides: .dev.vars, or without one .env and
-// .env.local (wrangler's getVarsForDev; they are read with the same parser).
-const ownFiles = [".dev.vars", ".env", ".env.local"].map((name) => ({
-  name,
-  vars: devVars(fileURLToPath(new URL(`../${name}`, import.meta.url))),
-}));
-const ownVars = new Map(ownFiles.flatMap(({ vars }) => [...vars]).reverse());
+// .env.local, the latter winning (wrangler's getVarsForDev; they are read with
+// the same parser).
+const ownFile = (name) => fileURLToPath(new URL(`../${name}`, import.meta.url));
+const ownFiles = (
+  existsSync(ownFile(".dev.vars")) ? [".dev.vars"] : [".env", ".env.local"]
+).map((name) => ({ name, vars: devVars(ownFile(name)) }));
+const ownVars = new Map(ownFiles.flatMap(({ vars }) => [...vars]));
 // The daily-v3 boards need a seed secret. A local one is fine to be known; a
 // value in this repository's .dev.vars wins.
 if (!ownVars.get("DAILY_SEED_SECRET"))
   apiVars.DAILY_SEED_SECRET = "local-daily-seed";
-// Web Push stays off locally unless a key pair is given, from .dev.vars or
-// here (scripts/generate-vapid-keys.ts).
+// Web Push stays off locally unless the private key of wrangler.jsonc's local
+// VAPID_PUBLIC_KEY, or a pair of one's own (scripts/generate-vapid-keys.ts),
+// is given in the environment (which wins) or in those files. vite takes from
+// the files only the names wrangler.jsonc declares (its vars and
+// secrets.required), which VAPID_PRIVATE_KEY is not, so it goes through
+// TAKO_DEV_VARS like the rest.
+const notReadByVite = new Set(["VAPID_PRIVATE_KEY"]);
+const fromFiles = new Set();
 for (const name of ["VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY"])
   if (process.env[name]) apiVars[name] = process.env[name];
+  else if (ownVars.get(name)) {
+    apiVars[name] = ownVars.get(name);
+    fromFiles.add(name);
+  }
 // Under vite a value in those files beats the one passed here (unlike
 // `wrangler dev --var`), so it would be used silently: roji's origin would be
 // refused, or the cookie checked with another key. Whatever its value, as
-// whether it matches would depend on how the servers were started.
+// whether it matches would depend on how the servers were started. A value
+// taken from the files themselves is the same either way.
 const clashes = ownFiles.flatMap(({ name, vars }) =>
   Object.keys(apiVars)
-    .filter((key) => vars.has(key))
+    .filter(
+      (key) => vars.has(key) && !fromFiles.has(key) && !notReadByVite.has(key),
+    )
     .map((key) => `${key} (${name})`),
 );
 if (clashes.length > 0) {
