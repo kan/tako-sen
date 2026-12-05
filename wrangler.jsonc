@@ -50,7 +50,8 @@
   },
   "env": {
     // The development environment of main (docs/NEXT_PHASE.md「本番リリース
-    // 計画」): `npx wrangler deploy --env dev`.
+    // 計画」): `npm run deploy:dev`, which builds with CLOUDFLARE_ENV=dev and
+    // deploys without --env (docs/DEPLOY_PROD.md「通常のデプロイ」).
     "dev": {
       "name": "tako-dev",
       "routes": [{ "pattern": "tako-dev.kan-game.app", "custom_domain": true }],
@@ -82,7 +83,7 @@
       // own (docs/DEPLOY_PROD.md「デイリーの seed の秘密」).
       "secrets": { "required": ["VAPID_PRIVATE_KEY", "DAILY_SEED_SECRET"] },
     },
-    // Production (docs/DEPLOY_PROD.md): `npx wrangler deploy --env production`.
+    // Production (docs/DEPLOY_PROD.md): `npm run deploy:production`.
     "production": {
       "name": "tako",
       "routes": [{ "pattern": "tako.kan-game.app", "custom_domain": true }],

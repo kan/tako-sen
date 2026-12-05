@@ -71,25 +71,18 @@ npm run dev
    npx wrangler d1 migrations apply DB --local
    ```
 
-2. このリポジトリの直下に `.dev.vars` を作る（Git の管理対象外）
-
-   ```text
-   ALLOWED_ORIGINS="http://localhost:5173"
-   ```
-
-   デイリーの盤面を作る `DAILY_SEED_SECRET` は、ここになければ `scripts/dev.mjs` がローカル用の値を渡す
-
-3. ローカル D1 へマイグレーションを適用し、画面を一度ビルドしてから、まとめて起動する（API の `wrangler dev` は `dist` がないと起動しない）
+2. ローカル D1 へマイグレーションを適用してから、まとめて起動する
 
    ```bash
    npx wrangler d1 migrations apply tako-local --local
-   npm run build
    npm run dev:all
    ```
 
-`npm run dev:all` は kan/game の ID 基盤、API、画面を、それぞれ空いているポートで起動します。API は wrangler の dev registry で ID 基盤につながり、ID の Cookie を kan/game の `.dev.vars` にあるローカル用の公開鍵で検証します。Vite の `/api` は API へ転送されます。ポータル（復旧コードと退会のアカウント画面）は起動時に出る kan/game の URL で開けます。
+   `.dev.vars`（Git の管理対象外）は要らない。`ALLOWED_ORIGINS` と、デイリーの盤面を作る `DAILY_SEED_SECRET` は `scripts/dev.mjs` が渡す。`.dev.vars`、`.env`、`.env.local` に `ALLOWED_ORIGINS` など `scripts/dev.mjs` が渡す名前を書いてあると、Vite がそちらを使ってしまうので、`scripts/dev.mjs` は案内を出して止まる。その行を消しておく
 
-[roji](https://github.com/kan/roji) が使える環境では、`npm run dev:all` の代わりに `npm run dev:roji` を使います。空いているポートで起動し、`https://tako-sen.<roji のドメイン>` で開けます。この場合、API と ID 基盤は roji の URL を origin として受け付けるので、`.dev.vars` の `ALLOWED_ORIGINS` を書き換える必要はありません。ただし roji 経由では、画面（roji の URL）とポータル（`localhost`）のホストが違い、ID の Cookie を共有しません。ポータルでの復旧コードや退会を試すときは `npm run dev:all` で起動してください。
+`npm run dev:all` は kan/game の ID 基盤と、画面と API を起動します。API の Worker は `@cloudflare/vite-plugin` で画面と同じ Vite から配られます。API は dev registry で ID 基盤につながり、ID の Cookie を kan/game の `.dev.vars` にあるローカル用の公開鍵で検証します。ポータル（復旧コードと退会のアカウント画面）は起動時に出る kan/game の URL で開けます。
+
+[roji](https://github.com/kan/roji) が使える環境では、`npm run dev:all` の代わりに `npm run dev:roji` を使います。空いているポートで起動し、`https://tako-sen.<roji のドメイン>` で開けます。この場合、API と ID 基盤は roji の URL も origin として受け付けます。ただし roji 経由では、画面（roji の URL）とポータル（`localhost`）のホストが違い、ID の Cookie を共有しません。ポータルでの復旧コードや退会を試すときは `npm run dev:all` で起動してください。
 
 開いた端末には自動で ID が付きます。名前がなくても遊べ、クリアは名前を決める前から本人の履歴として同期されます。ランキングに載るのは、プレイヤー名と公開ルールへの同意を設定したあとに初めて解いた問題の、最初のクリアだけです。送信後もローカル履歴は削除しません。未送信記録は ID 別に端末へ保存し、再接続時に再送します。通信失敗時もゲーム本体は引き続き利用できます。別の端末へは引き継ぎコードで移れます。退会は kan-game.app のアカウント画面で行い、ID 基盤から呼ばれた TAKO-SEN が記録を削除します。端末のローカル履歴は残ります。仕様の正本は [`docs/DATA_CONTRACT.md`](docs/DATA_CONTRACT.md) です。
 

@@ -13,7 +13,12 @@ npm run deploy:dev          # tako-dev.kan-game.app
 npm run deploy:production   # tako.kan-game.app
 ```
 
-- 先に `npm run format:check`、`npm test`、`npx wrangler deploy --env <環境> --dry-run` を通す
+- 先に `npm run format:check`、`npm test`、`node scripts/with-cloudflare-env.mjs <環境> npm run build && npx wrangler deploy --dry-run` を通す
+- 画面と Worker は `@cloudflare/vite-plugin` で 1 つの `vite build` にまとめて作る。環境は `wrangler deploy --env` ではなく、ビルドの時の環境変数 `CLOUDFLARE_ENV=dev|production` で選ぶ（`scripts/with-cloudflare-env.mjs` が付ける。Windows の cmd でも動くようにスクリプトにしてある）。付けずにビルドすると最上位（ローカル）の設定になる
+  - ビルドは `dist/client/`（画面）と `dist/tako_local/`（Worker と、選んだ環境の `wrangler.json`）を作り、`.wrangler/deploy/config.json` でそれを指す。`wrangler deploy` は `--env` なしで実行し、この設定を読む
+  - `wrangler deploy` を単独で実行するときは、出したい環境を付けたビルドの直後にする。環境なしの `npm run build`（CI と同じ確認など）の後だと、最上位の設定（`tako-local`）が Worker として出る
+  - **`wrangler deploy --env <環境>` を付けて実行しない。** 付けると `wrangler.jsonc` から Worker をバンドルし直し、画面の開かないサイトが出る（kan/pujan#23）
+  - `wrangler d1 ...` はこの切り替えの影響を受けない。従来どおり `--env <環境>` で選ぶ
 - `deploy:production` は、出し終えたら `production` タグを今のコミット（HEAD）へ動かし、出した日時のタグ `production-<UTC の日時>` も足して push する（`tag:production`）。kan/dotfiles の `gh-blog-diff` が、本番に出た変更をこれらのタグから拾うため。コミットしてから出す。タグの push だけが失敗したときは、出したコミットで `npm run tag:production` を実行し直す
 - マイグレーションだけを当てるときは `npm run db:migrate:dev` / `npm run db:migrate:production`。未適用のものがなければ何もしない。適用の前に `wrangler` が確認を求める
 - `wrangler.jsonc` の binding や vars を変えたら `npm run cf-typegen` で `worker-configuration.d.ts` を作り直してコミットする
@@ -68,8 +73,8 @@ node scripts/migrate-legacy.ts --dump "$OUT/export.sql" --expires <移行期間�
 3. ビルドしてデプロイする（R3 では、取り込んだ D1 に未適用のマイグレーションはない）
 
    ```bash
-   npm run build
-   npx wrangler deploy --env production
+   node scripts/with-cloudflare-env.mjs production npm run build
+   npx wrangler deploy
    ```
 
 4. kan/game 側に、`GAME_TAKO` 付きで `kan-game` を出し直すよう依頼する。`kan-game-import.sql` の取り込みも kan/game 側で行う

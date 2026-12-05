@@ -50,29 +50,33 @@ Cloudflare固有の処理をパズルのコアロジックへ持ち込まない�
 
 ## ローカルでの開発サーバー
 
-kan-game.app の ID 基盤（kan/game の `wrangler dev`）、API（`wrangler dev`）、画面（`vite`）は `scripts/dev.mjs` が一括で起動します。起動には次の 2 つの npm script を使います。
+kan-game.app の ID 基盤（kan/game の `wrangler dev`）と、画面と API（`vite`）は `scripts/dev.mjs` が一括で起動します。API の Worker は `@cloudflare/vite-plugin` で画面と同じ `vite` から配るので、`/api` の転送はありません。起動には次の 2 つの npm script を使います。
 
 | コマンド           | 用途                                                                                                |
 | ------------------ | --------------------------------------------------------------------------------------------------- |
 | `npm run dev:roji` | [roji](https://github.com/kan/roji) を通して起動する。`https://tako-sen.<roji のドメイン>` で開ける |
 | `npm run dev:all`  | roji なしで起動する。画面は `http://localhost:5173`                                                 |
 
-- roji が使える環境では、ローカルの開発サーバーを `npm run dev:roji` で起動してください。**その環境では、`npm run dev:all`、`npm run dev`、`npm run dev:api`、`vite` や `wrangler dev` の直接の実行で起動しないでください。**
+- roji が使える環境では、ローカルの開発サーバーを `npm run dev:roji` で起動してください。**その環境では、`npm run dev:all`、`npm run dev`、`vite` や `wrangler dev` の直接の実行で起動しないでください。**
   - 理由: ポートを固定すると、他のプロジェクトの開発サーバーと衝突します。`roji run` は空いているポートを選び、決まった URL を付けます。
   - roji が使えるかは、`command -v roji` が成功し、`roji health` が「正常」を返すことで確かめます。2026-10-13 に 1.5.0 で動作を確認しました（`roji version`）。
   - 開く URL は、起動時に出る `roji: https://... -> localhost:<ポート>` の行か `roji routes` で確かめてください。roji のドメインは環境ごとに違うので、URL を決め打ちしないでください。
-- roji が入っていない、または動いていない環境では、`npm run dev:all` を使ってください。画面のポートは 5173 に固定で、使用中なら起動に失敗します。別のポートへ移すと、`.dev.vars` の `ALLOWED_ORIGINS` にない origin になり、API が `403` を返すためです。
-- API と ID 基盤のポートは、起動のたびに空いているものを選びます（画面のポートは上のとおり、roji のときだけ変わります）。API のポートは Vite の `/api` の転送先へ環境変数 `TAKO_API_PORT` で、ID 基盤のポータルの URL は `VITE_KAN_GAME_PORTAL` で渡します。ポートを決め打ちしないでください。
-- roji を通す場合、`scripts/dev.mjs` は roji が付けた URL の origin を `ALLOWED_ORIGINS` として API と ID 基盤へ渡します。`.dev.vars` の `ALLOWED_ORIGINS` はその起動では使われません。`.dev.vars` に roji の URL を書き足さないでください。
-- 終了は `Ctrl+C` です。3 つとも止まり、roji のルートも取り消されます。どれかが落ちた場合も、ほかを止めて終了します。
-- 初回と、マイグレーションを足した後は、起動の前に `npx wrangler d1 migrations apply tako-local --local` を実行してください。初回は `npm run build` も済ませてください。API の `wrangler dev` は `dist` がないと起動しません。
+- roji が入っていない、または動いていない環境では、`npm run dev:all` を使ってください。画面のポートは 5173 に固定で、使用中なら起動に失敗します。別のポートへ移すと、`scripts/dev.mjs` が渡した `ALLOWED_ORIGINS` にない origin になり、API が `403` を返すためです。
+- ID 基盤のポートと、2 つの Worker の devtools のポートは、起動のたびに空いているものを選びます（画面と API のポートは上のとおり、roji のときだけ変わります）。ID 基盤のポータルの URL は環境変数 `VITE_KAN_GAME_PORTAL` で、API の devtools のポートは `TAKO_INSPECTOR_PORT` で `vite` へ渡します。ポートを決め打ちしないでください。
+- `scripts/dev.mjs` は API の Worker へ渡す vars（`ALLOWED_ORIGINS`、`ID_PUBLIC_KEYS` など）を環境変数 `TAKO_DEV_VARS` に JSON で入れ、`vite.config.ts` が `cloudflare({ config })` で `vars` を上書きします（`wrangler dev --var` の代わり）。`ALLOWED_ORIGINS` は画面の origin（roji を通すときは roji の URL の origin も）で、ID 基盤へも同じものを渡します。`.dev.vars` に roji の URL を書き足さないでください。
+  - **`.dev.vars`（無ければ `.env`、`.env.local`、プロセスの環境変数）に同じ名前の値があると、`vite` はそちらを使います**（`--var` と逆です）。`scripts/dev.mjs` は、自分が渡す名前がこれらのファイルにあると、値が同じでも案内を出して止まります。ファイルから消してください。同じ名前の環境変数は `vite` へ渡しません。`DAILY_SEED_SECRET` だけはファイルの値を優先し、そこに無ければローカル用の値を渡します
+  - 起動時に出る `Missing required secrets: ALLOWED_ORIGINS, DAILY_SEED_SECRET` の警告は無害です。vite-plugin が `cloudflare({ config })` の上書きより前に `secrets.required` を調べるためで、値は Worker へ届いています
+- **dev registry の場所をそろえます。** `wrangler dev` と `@cloudflare/vite-plugin` は既定の場所が違い、そのままでは API の `ID` が `Worker "kan-game-local" not found` になります。`scripts/dev.mjs` は `CLOUDFLARE_DEV_REGISTRY_PATH` を `~/.config/.wrangler/registry` にして、2 つのプロセスへ渡します（kan/game の docs/GAME_GUIDE.md「ローカルの開発」）
+- 終了は `Ctrl+C` です。2 つとも止まり、roji のルートも取り消されます。どちらかが落ちた場合も、もう一方を止めて終了します。
+- 初回と、マイグレーションを足した後は、起動の前に `npx wrangler d1 migrations apply tako-local --local` を実行してください。`dist` は要りません。
+- cron（`wrangler.jsonc` の `triggers`）は自動では動きません。`curl "<画面の URL>/cdn-cgi/handler/scheduled?cron=0+14+*+*+*"` のように式を付けて起動します。
 
 ### ローカルの ID 基盤
 
 ローカルでも、ID は本番と同じ経路（kan-game.app の ID 基盤と Cookie）で発行と検証をします。ログインを省く仕組みはありません。
 
 - kan/game はこのリポジトリの隣（`../game`）に置きます。別の場所なら環境変数 `KAN_GAME_DIR` で指定します。kan/game 側で `npm install`、`npm run generate-key -- --dev-vars`、`npx wrangler d1 migrations apply DB --local` を済ませておきます。済んでいなければ `scripts/dev.mjs` は案内を出して止まります。
-- API は wrangler の dev registry で、別プロセスの ID 基盤（`kan-game-local`）に `ID` binding でつながります。ID の Cookie の検証には、kan/game の `.dev.vars` にあるローカル用の公開鍵を使います（`scripts/dev.mjs` が `ID_PUBLIC_KEYS` として渡す）。
+- API は dev registry で、別プロセスの ID 基盤（`kan-game-local`）に `ID` binding でつながります。ID の Cookie の検証には、kan/game の `.dev.vars` にあるローカル用の公開鍵を使います（`scripts/dev.mjs` が `ID_PUBLIC_KEYS` として渡す）。
 - 名前を設定した状態の画面（デイリー、超級、ランキングへの参加）は、メニューの「プレイヤー名を設定」から名前を登録して確かめます。別の ID で確かめるときは、別のブラウザのプロファイルで開くか、引き継ぎコードで切り替えます。
 - 記録はローカルの D1（`tako-local`）に、ID と名前は kan/game のローカルの D1 に入ります。
 - roji 経由では、画面（roji の URL）とポータル（`localhost`）のホストが違うので、ID の Cookie を共有しません。ポータル（復旧コード、退会）を通して確かめるときは `npm run dev:all` で起動します。

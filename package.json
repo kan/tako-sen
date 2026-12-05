@@ -21,8 +21,8 @@
     "db:migrate": "wrangler d1 migrations apply DB --local",
     "db:migrate:dev": "wrangler d1 migrations apply DB --env dev --remote",
     "db:migrate:production": "wrangler d1 migrations apply DB --env production --remote",
-    "deploy:dev": "npm run build && npm run db:migrate:dev && wrangler deploy --env dev",
-    "deploy:production": "npm run build && npm run db:migrate:production && wrangler deploy --env production && npm run tag:production",
+    "deploy:dev": "node scripts/with-cloudflare-env.mjs dev npm run build && npm run db:migrate:dev && wrangler deploy",
+    "deploy:production": "node scripts/with-cloudflare-env.mjs production npm run build && npm run db:migrate:production && wrangler deploy && npm run tag:production",
     "tag:production": "node -e \"const{execSync:x}=require('child_process');const t='production-'+new Date().toISOString().replace(/[-:]/g,'').slice(0,15);x('git tag -f production');x('git tag '+t);x('git push -f origin refs/tags/production refs/tags/'+t,{stdio:'inherit'})\""
   },
   "dependencies": {
@@ -32,6 +32,7 @@
     "vue": "^3.5.46"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "^1.72.1",
     "@cloudflare/vitest-plugin": "^1.9.2",
     "@types/node": "^26.6.11",
     "@vitejs/plugin-vue": "^6.0.11",
@@ -41,6 +42,6 @@
     "vite-plugin-pwa": "^2.0.0",
     "vitest": "^5.1.2",
     "vue-tsc": "^3.3.14",
-    "wrangler": "^4.168.0"
+    "wrangler": "^4.171.0"
   }
 }

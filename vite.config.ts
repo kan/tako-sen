@@ -1,3 +1,4 @@
+import { cloudflare } from "@cloudflare/vite-plugin";
 import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
 import { VitePWA } from "vite-plugin-pwa";
@@ -7,9 +8,33 @@ import {
   SERVICE_WORKER_PACKAGES,
 } from "./scripts/licenses-plugin.ts";
 
-export default defineConfig({
+/**
+ * The vars scripts/dev.mjs passes to the Worker under `vite`, as JSON in
+ * TAKO_DEV_VARS (kan/game docs/GAME_GUIDE.md「ローカルの開発」): what
+ * `wrangler dev --var` used to give. Unlike `--var`, they lose to .dev.vars,
+ * so scripts/dev.mjs refuses to start when both name one.
+ */
+function devVars(): Record<string, string> {
+  return JSON.parse(process.env.TAKO_DEV_VARS ?? "{}");
+}
+
+export default defineConfig(({ command }) => ({
   plugins: [
     vue(),
+    // The Worker (src/worker/) is built and served together with the screen.
+    // `CLOUDFLARE_ENV=dev|production` picks wrangler.jsonc's env at build
+    // time; without it the top level (local) is used (docs/DEPLOY_PROD.md).
+    cloudflare({
+      inspectorPort: process.env.TAKO_INSPECTOR_PORT
+        ? Number(process.env.TAKO_INSPECTOR_PORT)
+        : undefined,
+      // Also called by `vite build`: the local values must not reach a
+      // deployed Worker.
+      config:
+        command === "serve"
+          ? (config) => ({ vars: { ...config.vars, ...devVars() } })
+          : undefined,
+    }),
     licensesPlugin({
       serviceWorker: SERVICE_WORKER_PACKAGES,
       server: SERVER_PACKAGES,
@@ -72,17 +97,19 @@ export default defineConfig({
       },
     }),
   ],
-  build: {
-    // Vite 6's default. Vite 8 raised it to Safari 16.4, but styles.css still
-    // supports iOS Safari before 16.2, so keep the older browsers here.
-    target: ["es2020", "edge88", "firefox78", "chrome87", "safari14"],
+  environments: {
+    client: {
+      build: {
+        // Vite 6's default. Vite 8 raised it to Safari 16.4, but styles.css
+        // still supports iOS Safari before 16.2, so keep the older browsers
+        // here. The screen's alone: at the top level it would reach the
+        // Worker's environment too and stop the build.
+        target: ["es2020", "edge88", "firefox78", "chrome87", "safari14"],
+      },
+    },
   },
   server: {
     // Vite admits *.localhost by itself; roji's domain can be another one.
     allowedHosts: process.env.ROJI_HOST ? [process.env.ROJI_HOST] : undefined,
-    proxy: {
-      // scripts/dev.mjs starts the API on a free port and names it here.
-      "/api": `http://127.0.0.1:${process.env.TAKO_API_PORT || 8787}`,
-    },
   },
-});
+}));

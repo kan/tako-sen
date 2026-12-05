@@ -16,7 +16,7 @@ import type { LicenseEntry, LicenseUse } from "../src/ui/licenses.ts";
 
 /**
  * What generateSW inlines into the service worker: the names marked in
- * dist/workbox-*.js ("workbox:<name>:"). scripts/check-sw-licenses.ts fails
+ * dist/client/workbox-*.js ("workbox:<name>:"). scripts/check-sw-licenses.ts fails
  * the build when the workbox options change them.
  */
 export const SERVICE_WORKER_PACKAGES = [
@@ -28,9 +28,9 @@ export const SERVICE_WORKER_PACKAGES = [
 
 /**
  * What src/worker imports from node_modules, as seen in the Worker's bundle
- * (wrangler deploy --dry-run --metafile); wrangler adds nothing of its own, as
- * there is no nodejs_compat. tests/licenses-plugin.test.ts checks it against
- * the imports.
+ * (the node_modules sources in dist/<worker>/index.js.map after `vite build`);
+ * @cloudflare/vite-plugin adds nothing of its own, as there is no
+ * nodejs_compat. tests/licenses-plugin.test.ts checks it against the imports.
  */
 export const SERVER_PACKAGES = ["@block65/webcrypto-web-push"];
 
@@ -232,6 +232,9 @@ export function licensesPlugin(options: {
   return {
     name: "tako-sen-licenses",
     apply: "build",
+    // The screen's bundle only: the Worker's (@cloudflare/vite-plugin) is
+    // listed through options.server.
+    applyToEnvironment: (environment) => environment.name === "client",
     configResolved(config) {
       root = config.root;
     },

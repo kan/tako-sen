@@ -1,14 +1,20 @@
-// Starts the kan-game.app ID platform (kan/game's wrangler dev), the API
-// (wrangler dev) and the screen (vite) together. The servers take free ports
-// and vite proxies /api to the API, so another project's wrangler dev cannot
-// collide. The API reaches the ID platform through wrangler's dev registry,
-// which links the `ID` service binding to the running kan/game Worker. Under
-// `roji run`, vite listens on the port roji chose and both Workers accept the
-// URL roji assigned as an origin.
+// Starts the local development servers (AGENTS.md「ローカルでの開発サーバー」,
+// kan/game docs/GAME_GUIDE.md「ローカルの開発」): the kan-game.app ID platform
+// (kan/game's wrangler dev) and the game (vite). The screen and the Worker
+// (the API) are both served by vite through @cloudflare/vite-plugin, so there
+// is no /api proxy. The ID platform takes a free port, so another project's
+// wrangler dev cannot collide. The API reaches it through the dev registry,
+// which links the `ID` service binding to the running kan/game Worker.
+//
+// Under `roji run`, vite listens on the port roji chose and both Workers
+// accept the URL roji assigned as an origin. Without roji the screen keeps
+// 5173 and fails if that is taken: the Workers accept only the origins they
+// were given.
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { createServer } from "node:net";
-import { resolve } from "node:path";
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** `count` distinct free ports: all are held until every one is chosen. */
@@ -31,15 +37,17 @@ async function freePorts(count) {
   return ports;
 }
 
-/** One variable of a .dev.vars file, unquoted. */
-function devVar(file, name) {
+/** The variables of a .dev.vars file, unquoted; none if there is no file. */
+function devVars(file) {
+  const vars = new Map();
+  if (!existsSync(file)) return vars;
   for (const line of readFileSync(file, "utf8").split(/\r?\n/)) {
     const match = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)$/);
-    if (match?.[1] !== name) continue;
+    if (!match || vars.has(match[1])) continue;
     const value = match[2].trim();
-    return /^(['"]).*\1$/.test(value) ? value.slice(1, -1) : value;
+    vars.set(match[1], /^(['"]).*\1$/.test(value) ? value.slice(1, -1) : value);
   }
-  return undefined;
+  return vars;
 }
 
 // kan/game beside this repository, unless KAN_GAME_DIR says otherwise.
@@ -47,10 +55,7 @@ const gameDir = resolve(
   process.env.KAN_GAME_DIR ??
     fileURLToPath(new URL("../../game", import.meta.url)),
 );
-const gameVars = resolve(gameDir, ".dev.vars");
-const publicKeys = existsSync(gameVars)
-  ? devVar(gameVars, "ID_PUBLIC_KEYS")
-  : undefined;
+const publicKeys = devVars(resolve(gameDir, ".dev.vars")).get("ID_PUBLIC_KEYS");
 if (!publicKeys) {
   console.error(
     `kan/game is needed at ${gameDir} with its local key: run \`npm install\`, \`npm run generate-key -- --dev-vars\` and \`npx wrangler d1 migrations apply DB --local\` there (see its README), or set KAN_GAME_DIR.`,
@@ -58,10 +63,9 @@ if (!publicKeys) {
   process.exit(1);
 }
 
-// Two wrangler dev processes: each needs its own devtools port too.
-const [apiPort, gamePort, apiInspector, gameInspector] = await freePorts(4);
+// The ID platform's port, and a devtools port for each Worker.
+const [gamePort, apiInspector, gameInspector] = await freePorts(3);
 const rojiUrl = process.env.ROJI_URL;
-// Without roji the screen keeps the port .dev.vars allows as an origin.
 const screenPort = (rojiUrl && process.env.PORT) || "5173";
 const screenOrigins = [
   ...(rojiUrl ? [new URL(rojiUrl).origin] : []),
@@ -71,33 +75,64 @@ const portal = `http://localhost:${gamePort}`;
 
 // npm puts .cmd shims on the PATH on Windows; those need a shell.
 const shell = process.platform === "win32";
-// The shell joins the arguments with spaces, and the program then splits them
-// by the Windows rules, which drop bare double quotes. Quote an argument that
-// has some, as the JSON of the keys does.
-const shellArg = (arg) =>
-  shell && arg.includes('"') ? `"${arg.replaceAll('"', '\\"')}"` : arg;
 
-// The API checks the ID cookie with kan/game's local public key.
-const apiArgs = [
-  "dev",
-  "--port",
-  apiPort,
-  "--inspector-port",
-  apiInspector,
-  "--var",
-  shellArg(`ID_PUBLIC_KEYS:${publicKeys}`),
-];
-// .dev.vars lists the localhost origins only; roji's URL differs by machine.
-if (rojiUrl) apiArgs.push("--var", `ALLOWED_ORIGINS:${screenOrigins}`);
+// One dev registry for both processes: vite-plugin's default
+// (~/.config/cloudflare/dev-registry/v5) differs from wrangler dev's, and `ID`
+// would then fail with `Worker "kan-game-local" not found`. The path is the
+// one kan/game docs/GAME_GUIDE.md「ローカルの開発」 settles on (wrangler's
+// default on Linux; elsewhere wrangler's default differs, but both processes
+// get this value anyway).
+const registryEnv = {
+  ...process.env,
+  CLOUDFLARE_DEV_REGISTRY_PATH: join(
+    homedir(),
+    ".config",
+    ".wrangler",
+    "registry",
+  ),
+};
+
+// The vars the API's Worker gets under vite, as JSON in TAKO_DEV_VARS
+// (vite.config.ts devVars). It checks the ID cookie with kan/game's local
+// public key, and accepts the screen's origins.
+const apiVars = {
+  ID_PUBLIC_KEYS: publicKeys,
+  ALLOWED_ORIGINS: screenOrigins,
+};
+// What vite gives the Worker besides: .dev.vars, or without one .env and
+// .env.local (wrangler's getVarsForDev; they are read with the same parser).
+const ownFiles = [".dev.vars", ".env", ".env.local"].map((name) => ({
+  name,
+  vars: devVars(fileURLToPath(new URL(`../${name}`, import.meta.url))),
+}));
+const ownVars = new Map(ownFiles.flatMap(({ vars }) => [...vars]).reverse());
 // The daily-v3 boards need a seed secret. A local one is fine to be known; a
 // value in this repository's .dev.vars wins.
-const ownVars = fileURLToPath(new URL("../.dev.vars", import.meta.url));
-if (!(existsSync(ownVars) && devVar(ownVars, "DAILY_SEED_SECRET")))
-  apiArgs.push("--var", "DAILY_SEED_SECRET:local-daily-seed");
+if (!ownVars.get("DAILY_SEED_SECRET"))
+  apiVars.DAILY_SEED_SECRET = "local-daily-seed";
 // Web Push stays off locally unless a key pair is given, from .dev.vars or
 // here (scripts/generate-vapid-keys.ts).
 for (const name of ["VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY"])
-  if (process.env[name]) apiArgs.push("--var", `${name}:${process.env[name]}`);
+  if (process.env[name]) apiVars[name] = process.env[name];
+// Under vite a value in those files beats the one passed here (unlike
+// `wrangler dev --var`), so it would be used silently: roji's origin would be
+// refused, or the cookie checked with another key. Whatever its value, as
+// whether it matches would depend on how the servers were started.
+const clashes = ownFiles.flatMap(({ name, vars }) =>
+  Object.keys(apiVars)
+    .filter((key) => vars.has(key))
+    .map((key) => `${key} (${name})`),
+);
+if (clashes.length > 0) {
+  console.error(
+    `scripts/dev.mjs passes these itself, but vite would use the value in the file instead: ${clashes.join(", ")}. Remove them from the file.`,
+  );
+  process.exit(1);
+}
+// Without .dev.vars vite reads the process environment too: these names come
+// through TAKO_DEV_VARS alone.
+const viteEnv = { ...registryEnv };
+for (const name of Object.keys(apiVars)) delete viteEnv[name];
 
 // The ID platform takes requests from the screen (through the API) and serves
 // its own portal pages.
@@ -115,20 +150,21 @@ const gameArgs = [
 
 const children = [
   // Only one process may read the keyboard: two readers would split the key
-  // presses, so it is this repository's API.
+  // presses, so it is this repository's vite.
   spawn("wrangler", gameArgs, {
     cwd: gameDir,
     stdio: ["ignore", "inherit", "inherit"],
     shell,
+    env: registryEnv,
   }),
-  spawn("wrangler", apiArgs, { stdio: "inherit", shell }),
-  // A moved port would be an origin the API rejects, so fail instead.
+  // A moved port would be an origin the Workers reject, so fail instead.
   spawn("vite", ["--port", screenPort, "--strictPort"], {
-    stdio: ["ignore", "inherit", "inherit"],
+    stdio: "inherit",
     shell,
     env: {
-      ...process.env,
-      TAKO_API_PORT: apiPort,
+      ...viteEnv,
+      TAKO_DEV_VARS: JSON.stringify(apiVars),
+      TAKO_INSPECTOR_PORT: apiInspector,
       VITE_KAN_GAME_PORTAL: portal,
     },
   }),
