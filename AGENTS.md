@@ -50,7 +50,7 @@ Cloudflare固有の処理をパズルのコアロジックへ持ち込まない�
 
 ## ローカルでの開発サーバー
 
-kan-game.app の ID 基盤（kan/game の `wrangler dev`）と、画面と API（`vite`）は `scripts/dev.mjs` が一括で起動します。API の Worker は `@cloudflare/vite-plugin` で画面と同じ `vite` から配るので、`/api` の転送はありません。起動には次の 2 つの npm script を使います。
+kan-game.app の ID 基盤（kan/game の `cf dev`）と、画面と API（`vite`）は `scripts/dev.mjs` が一括で起動します。API の Worker は `@cloudflare/vite-plugin` で画面と同じ `vite` から配るので、`/api` の転送はありません。起動には次の 2 つの npm script を使います。
 
 | コマンド           | 用途                                                                                                |
 | ------------------ | --------------------------------------------------------------------------------------------------- |
@@ -67,8 +67,8 @@ kan-game.app の ID 基盤（kan/game の `wrangler dev`）と、画面と API�
   - **`.dev.vars`（無ければ `.env`、`.env.local`、プロセスの環境変数）に同じ名前の値があると、`vite` はそちらを使います**（`--var` と逆です）。`scripts/dev.mjs` は、自分が渡す名前がこれらのファイルにあると、値が同じでも案内を出して止まります。ファイルから消してください。同じ名前の環境変数は `vite` へ渡しません。`DAILY_SEED_SECRET` だけはファイルの値を優先し、そこに無ければローカル用の値を渡します
   - Web Push の鍵（`VAPID_PRIVATE_KEY`、必要なら `VAPID_PUBLIC_KEY`）は、環境変数か、無ければ `.dev.vars` などのファイルから `scripts/dev.mjs` が読んで渡します。`wrangler.jsonc` が `secrets` を宣言しているので、渡さなければ `vite` はファイルの `VAPID_PRIVATE_KEY` を読みません。ファイルから読んだ名前は衝突として扱いません。環境変数とファイルの両方にあると止まります（渡した名前は `vite` もファイルから読み、ファイルの値が勝つため）
   - 起動時に出る `Missing required secrets: ALLOWED_ORIGINS, DAILY_SEED_SECRET` の警告は無害です。vite-plugin が `cloudflare({ config })` の上書きより前に `secrets.required` を調べるためで、値は Worker へ届いています
-- **dev registry の場所をそろえます。** `wrangler dev` と `@cloudflare/vite-plugin` は既定の場所が違い、そのままでは API の `ID` が `Worker "kan-game-local" not found` になります。`scripts/dev.mjs` は `CLOUDFLARE_DEV_REGISTRY_PATH` を `~/.config/.wrangler/registry` にして、2 つのプロセスへ渡します（kan/game の docs/GAME_GUIDE.md「ローカルの開発」）
-- シェルの `CLOUDFLARE_ENV` は、2 つのプロセスのどちらにも渡しません。残っていると kan/game が dev の設定で起動し、`ID` が `kan-game-local` を見つけられなくなるためです。手元の開発は、いつも最上位（ローカル）の設定で動きます
+- **dev registry の場所をそろえます。** kan/game の `cf dev`（内部で `wrangler dev` が動く）と `@cloudflare/vite-plugin` は既定の場所が違い、そのままでは API の `ID` が `Worker "kan-game-local" not found` になります。`scripts/dev.mjs` は `CLOUDFLARE_DEV_REGISTRY_PATH` を `~/.config/.wrangler/registry` にして、2 つのプロセスへ渡します（kan/game の docs/GAME_GUIDE.md「ローカルの開発」）
+- シェルの `CLOUDFLARE_ENV` は、2 つのプロセスのどちらにも渡しません。残っていると、`vite` が `wrangler.jsonc` の dev などの設定で起動し、`ID` が `kan-game-local` につながらなくなるためです。kan/game には `cf dev --mode local` で、ローカルの設定も明示します。手元の開発は、いつもローカルの設定（この repo は `wrangler.jsonc` の最上位）で動きます
 - 終了は `Ctrl+C` です。2 つとも止まり、roji のルートも取り消されます。どちらかが落ちた場合も、もう一方を止めて終了します。
 - 初回と、マイグレーションを足した後は、起動の前に `npx wrangler d1 migrations apply tako-local --local` を実行してください。`dist` は要りません。
 - cron（`wrangler.jsonc` の `triggers`）は自動では動きません。`curl "<画面の URL>/cdn-cgi/handler/scheduled?cron=0+14+*+*+*"` のように式を付けて起動します。
@@ -77,7 +77,7 @@ kan-game.app の ID 基盤（kan/game の `wrangler dev`）と、画面と API�
 
 ローカルでも、ID は本番と同じ経路（kan-game.app の ID 基盤と Cookie）で発行と検証をします。ログインを省く仕組みはありません。
 
-- kan/game はこのリポジトリの隣（`../game`）に置きます。別の場所なら環境変数 `KAN_GAME_DIR` で指定します。kan/game 側で `npm install`、`npm run generate-key -- --dev-vars`、`npx wrangler d1 migrations apply DB --local` を済ませておきます。済んでいなければ `scripts/dev.mjs` は案内を出して止まります。
+- kan/game はこのリポジトリの隣（`../game`）に置きます。別の場所なら環境変数 `KAN_GAME_DIR` で指定します。kan/game 側で `npm install`、`npm run generate-key -- --dev-vars`、`npm run db:migrate:local` を済ませておきます。済んでいなければ `scripts/dev.mjs` は案内を出して止まります。
 - API は dev registry で、別プロセスの ID 基盤（`kan-game-local`）に `ID` binding でつながります。ID の Cookie の検証には、kan/game の `.dev.vars` にあるローカル用の公開鍵を使います（`scripts/dev.mjs` が `ID_PUBLIC_KEYS` として渡す）。
 - 名前を設定した状態の画面（デイリー、超級、ランキングへの参加）は、メニューの「プレイヤー名を設定」から名前を登録して確かめます。別の ID で確かめるときは、別のブラウザのプロファイルで開くか、引き継ぎコードで切り替えます。
 - 記録はローカルの D1（`tako-local`）に、ID と名前は kan/game のローカルの D1 に入ります。

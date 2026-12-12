@@ -69,7 +69,7 @@
       "services": [{ "binding": "ID", "service": "kan-game-dev" }],
       "triggers": { "crons": ["0 14 * * *", "5 15 * * *", "0 18 * * *"] },
       "vars": {
-        // Must match kan/game's env.dev (its wrangler.jsonc).
+        // Must match kan/game's mode "dev" (its cloudflare.config.ts).
         "ID_COOKIE_NAME": "__Secure-kgdev_id",
         "ID_ISSUER": "dev.kan-game.app",
         // JSON array of public JWKs, each with kid. To rotate, follow
@@ -101,7 +101,7 @@
       "services": [{ "binding": "ID", "service": "kan-game" }],
       "triggers": { "crons": ["0 14 * * *", "5 15 * * *", "0 18 * * *"] },
       "vars": {
-        // Must match kan/game's env.production (its wrangler.jsonc).
+        // Must match kan/game's mode "production" (its cloudflare.config.ts).
         "ID_COOKIE_NAME": "__Secure-kg_id",
         "ID_ISSUER": "kan-game.app",
         // JSON array of public JWKs, each with kid. To rotate, follow

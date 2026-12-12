@@ -1,9 +1,9 @@
 // Starts the local development servers (AGENTS.md「ローカルでの開発サーバー」,
 // kan/game docs/GAME_GUIDE.md「ローカルの開発」): the kan-game.app ID platform
-// (kan/game's wrangler dev) and the game (vite). The screen and the Worker
-// (the API) are both served by vite through @cloudflare/vite-plugin, so there
-// is no /api proxy. The ID platform takes a free port, so another project's
-// wrangler dev cannot collide. The API reaches it through the dev registry,
+// (kan/game's cf dev) and the game (vite). The screen and the Worker (the API)
+// are both served by vite through @cloudflare/vite-plugin, so there is no /api
+// proxy. The ID platform takes a free port, so another project's dev server
+// cannot collide. The API reaches it through the dev registry,
 // which links the `ID` service binding to the running kan/game Worker.
 //
 // Under `roji run`, vite listens on the port roji chose and both Workers
@@ -58,7 +58,7 @@ const gameDir = resolve(
 const publicKeys = devVars(resolve(gameDir, ".dev.vars")).get("ID_PUBLIC_KEYS");
 if (!publicKeys) {
   console.error(
-    `kan/game is needed at ${gameDir} with its local key: run \`npm install\`, \`npm run generate-key -- --dev-vars\` and \`npx wrangler d1 migrations apply DB --local\` there (see its README), or set KAN_GAME_DIR.`,
+    `kan/game is needed at ${gameDir} with its local key: run \`npm install\`, \`npm run generate-key -- --dev-vars\` and \`npm run db:migrate:local\` there (see its README), or set KAN_GAME_DIR.`,
   );
   process.exit(1);
 }
@@ -82,9 +82,9 @@ const shell = process.platform === "win32";
 // one kan/game docs/GAME_GUIDE.md「ローカルの開発」 settles on (wrangler's
 // default on Linux; elsewhere wrangler's default differs, but both processes
 // get this value anyway).
-// CLOUDFLARE_ENV left in the shell would pick an env of both wrangler.jsonc
-// files: kan/game would start as kan-game-dev, and `ID` would not find
-// kan-game-local (kan/vegtab#135). Neither process gets it.
+// CLOUDFLARE_ENV left in the shell would pick an env of this wrangler.jsonc,
+// and vite would read that env's files too (kan/vegtab#135). kan/game gets
+// `--mode local` besides. Neither process gets it.
 const { CLOUDFLARE_ENV: _, ...parentEnv } = process.env;
 const registryEnv = {
   ...parentEnv,
@@ -157,9 +157,12 @@ const viteEnv = { ...registryEnv };
 for (const name of Object.keys(apiVars)) delete viteEnv[name];
 
 // The ID platform takes requests from the screen (through the API) and serves
-// its own portal pages.
+// its own portal pages. cf passes what follows `--` to wrangler dev.
 const gameArgs = [
   "dev",
+  "--mode",
+  "local",
+  "--",
   "--port",
   gamePort,
   "--inspector-port",
@@ -172,13 +175,18 @@ const gameArgs = [
 
 const children = [
   // Only one process may read the keyboard: two readers would split the key
-  // presses, so it is this repository's vite.
-  spawn("wrangler", gameArgs, {
-    cwd: gameDir,
-    stdio: ["ignore", "inherit", "inherit"],
-    shell,
-    env: registryEnv,
-  }),
+  // presses, so it is this repository's vite. cf is kan/game's own: it is not
+  // installed here.
+  spawn(
+    resolve(gameDir, "node_modules/.bin", shell ? "cf.cmd" : "cf"),
+    gameArgs,
+    {
+      cwd: gameDir,
+      stdio: ["ignore", "inherit", "inherit"],
+      shell,
+      env: registryEnv,
+    },
+  ),
   // A moved port would be an origin the Workers reject, so fail instead.
   spawn("vite", ["--port", screenPort, "--strictPort"], {
     stdio: "inherit",

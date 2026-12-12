@@ -68,7 +68,7 @@ npm run dev
    cd ../game
    npm install
    npm run generate-key -- --dev-vars   # .dev.vars にローカル用の鍵を書く
-   npx wrangler d1 migrations apply DB --local
+   npm run db:migrate:local
    ```
 
 2. ローカル D1 へマイグレーションを適用してから、まとめて起動する
