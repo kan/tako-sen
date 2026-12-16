@@ -24,6 +24,7 @@ import HistoryDialog from "./ui/HistoryDialog.vue";
 import DailyNoticeSetting from "./ui/DailyNoticeSetting.vue";
 import AboutPanel from "./ui/AboutPanel.vue";
 import InstallSteps from "./ui/InstallSteps.vue";
+import OtherGamesBar from "./ui/OtherGamesBar.vue";
 import { installOffer, promptInstall } from "./ui/install";
 import {
   completeTutorial,
@@ -2316,6 +2317,9 @@ function formatElapsed(seconds: number): string {
             TAKO-SEN について
           </button>
         </nav>
+        <!-- Shown only where the play screen is too short for them at its
+             foot (styles.css, DESIGN.md 19). -->
+        <OtherGamesBar place="menu" />
       </section>
     </div>
 
@@ -2511,6 +2515,7 @@ function formatElapsed(seconds: number): string {
         "
       ></p>
     </div>
+    <OtherGamesBar place="footer" :inert="waitingToStart || !!activeDialog" />
 
     <div
       v-if="toolsDialog && activeDialog === toolsDialog"

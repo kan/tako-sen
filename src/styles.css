@@ -912,6 +912,66 @@ button:not(.cell):not(:disabled):active,
   margin: 0;
 }
 
+/* The other games (DESIGN.md 19): small, muted and set apart by a rule
+ * from the controls above, so a tap meant for a control does not land here. */
+.other-games {
+  display: flex;
+  align-items: center;
+  /* One line, whatever the number of games: the heights below assume it.
+   * A row too wide for the screen scrolls sideways. */
+  justify-content: safe center;
+  gap: 12px;
+  overflow-x: auto;
+  white-space: nowrap;
+  margin-top: 12px;
+  padding-top: 4px;
+  border-top: 1px solid rgb(var(--color-ink-rgb) / 15%);
+  font-size: var(--text-caption);
+  color: var(--color-ink-soft);
+}
+
+.other-game-link {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  color: inherit;
+  text-underline-offset: 3px;
+}
+
+.other-game-icon {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+}
+
+/* In the menu the height does not matter: the row wraps instead. */
+.other-games.menu {
+  display: none;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 0 12px;
+  margin-top: 20px;
+}
+
+/* A screen too short for the row (49px with its margin) under the controls:
+ * the board's size follows the width only, so there the row would fall
+ * below the fold and the page would scroll. The row moves into the menu,
+ * where it also keeps clear of the controls. Measured on the play screen,
+ * the height that shows everything with the row: 561px at 320px wide, 653px
+ * at 430px, 783px at the widest shell (560px). Screens between take the
+ * larger figure. */
+@media (max-height: 652px), (min-width: 431px) and (max-height: 782px) {
+  .other-games.footer {
+    display: none;
+  }
+
+  .other-games.menu {
+    display: flex;
+  }
+}
+
 .play-options {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto auto;
