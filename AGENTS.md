@@ -93,7 +93,7 @@ kan-game.app の ID 基盤（kan/game の `cf dev`）と、画面と API（`vite
 src/
   core/       盤面モデル・ルール・Solver・Generator・難易度分析・成績・タイマー・保存・同期キュー
   ui/         入力判定・ヒント表示補助・Region 表示補助・各画面のコンポーネント・盤面生成用の Web Worker
-  worker/     Cloudflare Workers の API（認証・履歴・ランキング・共有・デイリー・超級）
+  worker/     Cloudflare Workers の API（認証・履歴・ランキング・共有・デイリー・超級・実績・通知）
   App.vue     画面表示と操作の連携
 migrations/   D1 のマイグレーション
 docs/
@@ -140,7 +140,7 @@ UIからCoreへ「この操作が可能か」を問い合わせることは構�
 
 ### Worker
 
-`src/worker/` に、認証・完了履歴の同期・公開ランキング・問題共有・デイリー・超級の API と、翌日のデイリーの盤面を作る定期実行（`wrangler.jsonc` の `triggers`）があります。保存先は D1 です。API・DB の契約は `docs/DATA_CONTRACT.md` を正とし、変更するときは先に確認してください。
+`src/worker/` に、認証・完了履歴の同期・公開ランキング・問題共有・デイリー・超級・実績・デイリーの通知（Web Push）の API と、翌日のデイリーの盤面を作る定期実行（`wrangler.jsonc` の `triggers`）があります。保存先は D1 です。API・DB の契約は `docs/DATA_CONTRACT.md` を正とし、変更するときは先に確認してください。
 
 Worker は薄く保ちます。パズルの判定（盤面の再生成・問題IDの計算・正解の照合）は Core を呼び、Worker 側で再実装しないでください。
 
@@ -150,17 +150,18 @@ D1 のスキーマ変更はマイグレーションを追加して行い、適�
 
 #### パッケージ `kan-game`（kan/game の ID の契約）
 
-ID の契約（Cookie の検証、RPC の型、名前の規則、テスト用の偽物と Cookie）は、kan/game（<https://github.com/kan/game>）が配るパッケージ `kan-game` を依存として使います。使い方は kan/game の `docs/GAME_GUIDE.md`「依存として入れる」にあります。
+ID の契約（Cookie の検証、RPC の型、名前の規則、テスト用の偽物と Cookie）と姉妹作の一覧は、kan/game（<https://github.com/kan/game>）が配るパッケージ `kan-game` を依存として使います。使い方は kan/game の `docs/GAME_GUIDE.md`「依存として入れる」にあります。
 
-| import する名前                     | 用途                                     |
-| ----------------------------------- | ---------------------------------------- |
-| `kan-game/token`                    | Cookie の検証（`src/worker/auth.ts`）    |
-| `kan-game/rpc`                      | `ID` binding の型と `GameService` の契約 |
-| `kan-game/name-rules`               | 名前の規則                               |
-| `kan-game/testing/fake-id-platform` | テスト用の `IdRpc` の偽物                |
-| `kan-game/testing/test-id-cookie`   | テスト用の鍵と Cookie                    |
+| import する名前                     | 用途                                            |
+| ----------------------------------- | ----------------------------------------------- |
+| `kan-game/token`                    | Cookie の検証（`src/worker/auth.ts`）           |
+| `kan-game/rpc`                      | `ID` binding の型と `GameService` の契約        |
+| `kan-game/name-rules`               | 名前の規則                                      |
+| `kan-game/games`                    | 姉妹作の一覧とリンク（`src/ui/other-games.ts`） |
+| `kan-game/testing/fake-id-platform` | テスト用の `IdRpc` の偽物                       |
+| `kan-game/testing/test-id-cookie`   | テスト用の鍵と Cookie                           |
 
-- 版は `package.json` の `kan-game` で、kan/game の tag を semver で指します（`github:kan/game#semver:^<版>`）。上げるときは `npm install "kan-game@github:kan/game#semver:^<版>"` を実行します。Dependabot が git の tag の依存に更新の PR を出すかは、kan-game の次の版が出たときに確かめます
+- 版は `package.json` の `kan-game` で、kan/game の tag を semver で指します（`github:kan/game#semver:^<版>`）。上げるときは `npm install "kan-game@github:kan/game#semver:^<版>"` を実行します。Dependabot が git の tag の依存に更新の PR を出すかは、まだ確かめていません（1.1.0 は Dependabot を待たずに手で上げました）。kan-game の次の版が出たときに確かめます
 - `kan-game` は TypeScript のソースのまま配られます。node で直接動かすスクリプトから import しないでください（node は `node_modules` の `.ts` の型を除去しません）。`scripts/legacy-migration.ts` は import しているので、`node scripts/migrate-legacy.ts` はもう動きません（移行は R4 で済んでいます）
 - パッケージのコードは kan/game のテストが確かめるので、ここでテストベクターや名前の規則のテストを繰り返しません
 - `kan-game` は自前のコードとして扱い、ライセンス一覧に載せません（`scripts/licenses-plugin.ts` の `OWN_PACKAGES`）
@@ -428,7 +429,7 @@ SolverやGeneratorをVueのリアクティビティ等へ不要に結合せず�
 
 ## スコープ管理
 
-初期版（[`docs/MILESTONE.md`](docs/MILESTONE.md)）に加えて、アカウント、履歴の同期、公開ランキング、問題共有、デイリー、超級は実装済みです。現在の計画と進行状況は [`docs/NEXT_PHASE.md`](docs/NEXT_PHASE.md) を確認し、`docs/DESIGN.md` の設計原則に沿って進めてください。
+初期版（[`docs/MILESTONE.md`](docs/MILESTONE.md)）に加えて、アカウント、履歴の同期、公開ランキング、問題共有、デイリー、超級、実績、デイリーの通知は実装済みです。現在の計画と進行状況は [`docs/NEXT_PHASE.md`](docs/NEXT_PHASE.md) を確認し、`docs/DESIGN.md` の設計原則に沿って進めてください。
 
 以下を先回りして実装しないでください。
 
