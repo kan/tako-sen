@@ -29,21 +29,21 @@
     "@block65/webcrypto-web-push": "^2.0.0",
     "kan-game": "github:kan/game#semver:^1.1.0",
     "uqr": "^0.1.3",
-    "vue": "^3.5.47"
+    "vue": "^3.5.48"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "^1.72.2",
-    "@cloudflare/vitest-plugin": "^1.11.3",
+    "@cloudflare/vite-plugin": "^2.0.3",
+    "@cloudflare/vitest-plugin": "^1.13.0",
     "@types/node": "^26.6.12",
-    "@vitejs/plugin-vue": "^6.1.1",
+    "@vitejs/plugin-vue": "^6.1.2",
     "dotenv": "^18.0.10",
-    "prettier": "^3.10.2",
+    "prettier": "^3.10.3",
     "typescript": "^6.0.3",
-    "vite": "^8.4.2",
+    "vite": "^8.4.4",
     "vite-plugin-pwa": "^2.0.0",
     "vitest": "^5.1.2",
-    "vue-tsc": "^3.4.1",
-    "wrangler": "^4.173.1"
+    "vue-tsc": "^3.4.3",
+    "wrangler": "^4.176.0"
   },
   "overrides": {
     "workbox-build": {
